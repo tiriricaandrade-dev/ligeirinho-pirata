@@ -1,0 +1,29 @@
+
+thread 'ligeirinho-rt' (76304) panicked at C:\Users\Bernado\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\tauri-2.13.0\src\lib.rs:763:7:
+state() called before manage() for tauri_plugin_updater::UpdaterState
+stack backtrace:
+   0: std::panicking::panic_handler
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std\src\panicking.rs:676
+   1: core::panicking::panic_fmt
+             at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core\src\panicking.rs:80
+   2: <tauri::app::AppHandle as tauri::Manager<tauri_runtime_wry::Wry<tauri::EventLoopMessage>>>::state::<tauri::path::desktop::PathResolver<tauri_runtime_wry::Wry<tauri::EventLoopMessage>>>::{closure#0}
+   3: <tauri::app::AppHandle as tauri::Manager<tauri_runtime_wry::Wry<tauri::EventLoopMessage>>>::state::<tauri_plugin_updater::UpdaterState>
+   4: <tauri::app::AppHandle as tauri_plugin_updater::UpdaterExt<tauri_runtime_wry::Wry<tauri::EventLoopMessage>>>::updater_builder
+   5: ligeirinho_launcher_lib::atualizador
+   6: <tauri::ipc::InvokeResolver>::respond_async_serialized_inner::<ligeirinho_launcher_lib::run::{closure#3}::{closure#10}::{closure#0}>::{closure#0}
+   7: RNvMs4_NtNtNtCsjlzRtTelReG_5tokio7runtime4task4coreINtB5_4CoreNCINvMsi_NtCs97KHVLq46qh_5tauri3ipcNtB17_14InvokeResolver30respond_async_serialized_innerNCNCNCNvCs2WBNcCLeZH5_23ligeirinho_launcher_lib3runs1_0s8_00E0INtNtCsgnJKlIo1UCU_5alloc4sync3ArcNtNtNtB9_
+   8: RINvNtNtNtCsjlzRtTelReG_5tokio7runtime4task7harness11poll_futureNCINvMsi_NtCs97KHVLq46qh_5tauri3ipcNtB19_14InvokeResolver30respond_async_serialized_innerNCNCNCNvCs2WBNcCLeZH5_23ligeirinho_launcher_lib3runs1_0s8_00E0INtNtCsgnJKlIo1UCU_5alloc4sync3ArcNtNtNtB
+   9: RNvMs0_NtNtNtCsjlzRtTelReG_5tokio7runtime4task7harnessINtB5_7HarnessNCINvMsi_NtCs97KHVLq46qh_5tauri3ipcNtB1d_14InvokeResolver30respond_async_serialized_innerNCNCNCNvCs2WBNcCLeZH5_23ligeirinho_launcher_lib3runs1_0s8_00E0INtNtCsgnJKlIo1UCU_5alloc4sync3ArcNtN
+  10: RNvMs0_NtNtNtCsjlzRtTelReG_5tokio7runtime4task7harnessINtB5_7HarnessNCINvMsi_NtCs97KHVLq46qh_5tauri3ipcNtB1d_14InvokeResolver30respond_async_serialized_innerNCNCNCNvCs2WBNcCLeZH5_23ligeirinho_launcher_lib3runs1_0s8_00E0INtNtCsgnJKlIo1UCU_5alloc4sync3ArcNtN
+  11: <tokio::runtime::scheduler::multi_thread::worker::Context>::defer
+  12: <tokio::runtime::scheduler::multi_thread::worker::Context>::run
+  13: <tokio::runtime::context::scoped::Scoped<tokio::runtime::scheduler::Context>>::set::<tokio::runtime::scheduler::multi_thread::worker::run::{closure#0}::{closure#0}, ()>
+  14: tokio::runtime::context::runtime::enter_runtime::<tokio::runtime::scheduler::multi_thread::worker::run::{closure#0}, ()>
+  15: tokio::runtime::scheduler::multi_thread::worker::run
+  16: <tokio::runtime::blocking::task::BlockingTask<<tokio::runtime::scheduler::multi_thread::worker::Launch>::launch::{closure#0}> as core::future::future::Future>::poll
+  17: <tokio::runtime::task::core::Core<tokio::runtime::blocking::task::BlockingTask<<tokio::runtime::scheduler::multi_thread::worker::Launch>::launch::{closure#0}>, tokio::runtime::blocking::schedule::BlockingSchedule>>::poll
+  18: tokio::runtime::task::harness::poll_future::<tokio::runtime::blocking::task::BlockingTask<<tokio::runtime::scheduler::multi_thread::worker::Launch>::launch::{closure#0}>, tokio::runtime::blocking::schedule::BlockingSchedule>
+  19: <tokio::runtime::task::harness::Harness<tokio::runtime::blocking::task::BlockingTask<<tokio::runtime::scheduler::multi_thread::worker::Launch>::launch::{closure#0}>, tokio::runtime::blocking::schedule::BlockingSchedule>>::poll_inner
+  20: <tokio::runtime::task::harness::Harness<tokio::runtime::blocking::task::BlockingTask<<tokio::runtime::scheduler::multi_thread::worker::Launch>::launch::{closure#0}>, tokio::runtime::blocking::schedule::BlockingSchedule>>::poll
+  21: <tokio::runtime::blocking::pool::Inner>::run
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.

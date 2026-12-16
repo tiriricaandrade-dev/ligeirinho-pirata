@@ -1,4 +1,4 @@
-// Contas Microsoft (M4). Os tokens nunca saem do núcleo: o front só vê nome, UUID e skin.
+// Contas Microsoft e Offline. Os tokens nunca saem do núcleo: o front só vê nome, UUID e skin.
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { comLinkLogin } from '~/composables/useLinkLogin'
@@ -10,6 +10,7 @@ export interface Conta {
   skin: string | null
   ativa: boolean
   adicionadaEm: string
+  offline: boolean
 }
 
 export interface CodigoLogin {
@@ -42,6 +43,19 @@ export async function carregarContas() {
     e.value.erro = String(err)
   }
   e.value.carregada = true
+}
+
+/** Login offline (pirata) apenas com nickname. */
+export async function entrarOffline(nome: string) {
+  const e = useContas()
+  e.value.erro = ''
+  try {
+    await invoke<Conta>('entrar_offline', { nome })
+    await carregarContas()
+  } catch (err) {
+    e.value.erro = String(err)
+    throw err
+  }
 }
 
 /** Login pelo navegador (padrão) ou por código. Cancelar não conta como erro. */

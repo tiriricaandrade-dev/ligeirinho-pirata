@@ -53,7 +53,7 @@ async function aplicar() {
   erro.value = ''
   try {
     await invoke('skin_trocar', { png: Array.from(arquivo.value), slim: modelo.value === 'slim' })
-    feito.value = t('Skin trocada na sua conta oficial. Em outros lugares ela pode levar alguns minutos para aparecer.')
+   feito.value = t('Skin salva localmente!')
   } catch (e) {
     erro.value = String(e)
   } finally {
@@ -68,7 +68,7 @@ async function resetar() {
     await invoke('skin_resetar')
     previa.value = null
     arquivo.value = null
-    feito.value = t('Voltou para a skin padrão da Mojang.')
+   feito.value = t('Skin removida!') 
   } catch (e) {
     erro.value = String(e)
   } finally {

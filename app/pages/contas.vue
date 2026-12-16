@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ativarConta, cancelarLogin, carregarContas, entrar, removerConta, useContas } from '~/composables/useContas'
+import { ativarConta, cancelarLogin, carregarContas, entrar, entrarOffline, removerConta, useContas } from '~/composables/useContas'
 import { noTauri } from '~/composables/useNucleo'
 
 const contas = useContas()
@@ -7,17 +7,30 @@ const noApp = ref(false)
 const confirmando = ref<string | null>(null)
 const copiado = ref(false)
 const erroAcao = ref('')
+const nickOffline = ref('')
+const entrandoOffline = ref(false)
 
 onMounted(() => {
   noApp.value = noTauri()
   if (noApp.value && !contas.value.carregada) void carregarContas()
 })
 
-const ocupado = computed(() => contas.value.login !== 'parado')
+const ocupado = computed(() => contas.value.login !== 'parado' || entrandoOffline.value)
 
 async function acao(f: () => Promise<unknown>) {
   erroAcao.value = ''
   try { await f() } catch (e) { erroAcao.value = String(e) }
+}
+
+async function fazerLoginOffline() {
+  if (!nickOffline.value.trim() || ocupado.value) return
+  entrandoOffline.value = true
+  try {
+    await acao(() => entrarOffline(nickOffline.value))
+    nickOffline.value = ''
+  } finally {
+    entrandoOffline.value = false
+  }
 }
 
 async function remover(id: string) {
@@ -38,16 +51,38 @@ async function copiarCodigo() {
 </script>
 
 <template>
-  <Cabecalho :titulo="t('Contas')" :sub="t('Entre com a conta Microsoft que tem o Minecraft: Java Edition.')" />
+  <Cabecalho :titulo="t('Contas')" :sub="t('Entre com um nick offline (pirata) ou com a sua conta Microsoft.')" />
+
+  <section class="cartao entrar">
+    <form class="linha" @submit.prevent="fazerLoginOffline">
+      <div>
+        <h2 class="titulo">{{ t('Entrar Offline (Pirata)') }}</h2>
+        <p class="apagado">{{ t('Escolha um nickname de 3 a 16 caracteres para jogar em modo offline ou servidores piratas.') }}</p>
+      </div>
+      <div class="botoes">
+        <input
+          v-model="nickOffline"
+          type="text"
+          class="campo-nick"
+          maxlength="16"
+          :placeholder="t('Seu nickname...')"
+          :disabled="!noApp || ocupado"
+        />
+        <button type="submit" class="botao" :disabled="!noApp || ocupado || nickOffline.trim().length < 3">
+          {{ t('Entrar Offline') }}
+        </button>
+      </div>
+    </form>
+  </section>
 
   <section class="cartao entrar">
     <div v-if="contas.login === 'parado'" class="linha">
       <div>
-        <h2 class="titulo">{{ contas.lista.length ? t('Adicionar outra conta') : t('Entrar com a Microsoft') }}</h2>
+        <h2 class="titulo">{{ contas.lista.length ? t('Adicionar conta Microsoft') : t('Entrar com a Microsoft') }}</h2>
         <p class="apagado">{{ t('O login abre no seu navegador. A senha fica com a Microsoft; o Ligeirinho guarda só os tokens, cifrados.') }}</p>
       </div>
       <div class="botoes">
-        <button type="button" class="botao" :disabled="!noApp" @click="entrar('navegador')">{{ t('Entrar com a Microsoft') }}</button>
+        <button type="button" class="botao-2" :disabled="!noApp" @click="entrar('navegador')">{{ t('Entrar com a Microsoft') }}</button>
         <button type="button" class="botao-2" :disabled="!noApp" @click="entrar('codigo')">{{ t('Entrar com código') }}</button>
       </div>
     </div>
@@ -75,7 +110,7 @@ async function copiarCodigo() {
       </div>
     </div>
 
-    <LinkLogin v-if="ocupado" origem="microsoft" />
+    <LinkLogin v-if="contas.login !== 'parado'" origem="microsoft" />
     <p v-if="contas.erro || erroAcao" class="erro" role="alert">{{ contas.erro || erroAcao }}</p>
     <p v-if="!noApp" class="apagado">{{ t('Abra pelo app (pnpm app:dev) para entrar.') }}</p>
   </section>
@@ -87,6 +122,7 @@ async function copiarCodigo() {
         <CabecaSkin :skin="c.skin" :tamanho="44" />
         <div class="nome">
           <strong>{{ c.nome }}</strong>
+          <span v-if="c.offline" class="rotulo">{{ t('Offline') }}</span>
           <span v-if="c.ativa" class="rotulo">{{ t('Em uso') }}</span>
         </div>
         <div class="botoes">
@@ -108,6 +144,8 @@ async function copiarCodigo() {
 h2 { margin: 0; font-size: 22px; font-weight: 800; }
 .linha p { margin: 6px 0 0; max-width: 620px; line-height: 1.5; }
 .botoes { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.campo-nick { padding: 10px 14px; background: var(--menu); border: 1px solid var(--borda); color: var(--claro); font-size: 14px; min-width: 190px; }
+.campo-nick:focus { outline: none; border-color: var(--roxo); }
 .codigo { margin: 12px 0 4px !important; font-size: 44px; letter-spacing: 6px; color: var(--claro); user-select: all; }
 .erro { margin: 0; color: #fca5a5; }
 .lista { padding: 28px; }

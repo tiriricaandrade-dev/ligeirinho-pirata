@@ -1,85 +1,77 @@
 {
-  "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Ligeirinho Launcher",
-  "version": "1.0.3",
-  "identifier": "io.github.vitorferreiracode.ligeirinho",
-  "build": {
-    "beforeDevCommand": "pnpm dev",
-    "beforeBuildCommand": "pnpm generate",
-    "devUrl": "http://localhost:3000",
-    "frontendDist": "../.output/public"
-  },
-  "app": {
-    "windows": [
-      {
-        "label": "main",
-        "title": "Ligeirinho Launcher",
-        "width": 1280,
-        "height": 800,
-        "minWidth": 960,
-        "minHeight": 640,
-        "center": true,
-        "backgroundColor": "#0b0912"
-      }
-    ],
-    "security": {
-      "csp": {
-        "default-src": "'self'",
-        "script-src": "'self'",
-        "style-src": "'self' 'unsafe-inline'",
-        "img-src": "'self' data: https://textures.minecraft.net https://cdn.modrinth.com https://cdn.discordapp.com http://127.0.0.1:8787 http://127.0.0.1:8790 https://*.onrender.com",
-        "font-src": "'self' data:",
-        "connect-src": "'self' ipc: http://ipc.localhost http://127.0.0.1:8787 http://127.0.0.1:8790 https://*.onrender.com",
-        "object-src": "'none'",
-        "base-uri": "'self'",
-        "form-action": "'none'",
-        "frame-ancestors": "'none'"
-      },
-      "devCsp": {
-        "default-src": "'self' http://localhost:3000",
-        "script-src": "'self' 'unsafe-inline' 'unsafe-eval' http://localhost:3000",
-        "style-src": "'self' 'unsafe-inline' http://localhost:3000",
-        "img-src": "'self' data: https://textures.minecraft.net https://cdn.modrinth.com https://cdn.discordapp.com http://127.0.0.1:8787 http://127.0.0.1:8790 https://*.onrender.com http://localhost:3000",
-        "font-src": "'self' data: http://localhost:3000",
-        "connect-src": "'self' ipc: http://ipc.localhost http://127.0.0.1:8787 http://127.0.0.1:8790 https://*.onrender.com http://localhost:3000 ws://localhost:3000"
-      }
-    }
-  },
-  "bundle": {
-    "active": true,
-    "targets": [
-      "appimage",
-      "deb",
-      "nsis",
-      "app",
-      "dmg"
-    ],
-    "category": "Game",
-    "shortDescription": "Launcher de Minecraft: Java Edition",
-    "longDescription": "Launcher de Minecraft: Java Edition para Linux, Windows e macOS, com client próprio. Não é um produto oficial do Minecraft.",
-    "homepage": "https://github.com/VitorFerreiraCode/ligeirinho-launcher",
-    "license": "GPL-3.0-only",
-    "icon": [
-      "icons/32x32.png",
-      "icons/128x128.png",
-      "icons/128x128@2x.png",
-      "icons/icon.icns",
-      "icons/icon.ico"
-    ],
-    "createUpdaterArtifacts": true,
-    "macOS": {
-      "signingIdentity": "-"
-    }
-  },
-  "plugins": {
-    "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDE2MDhGQzg5RkFEQTczRjAKUldUd2M5cjZpZndJRmhqc1F2cHVWNnJhWC9wS1ZzRGpsNDFFNnozWHBkQjdabGNJVlZRVTVhQlAK",
-      "endpoints": [
-        "https://github.com/VitorFerreiraCode/ligeirinho-launcher/releases/latest/download/latest.json"
-      ],
-      "windows": {
-        "installMode": "passive"
-      }
-    }
-  }
+    "$schema":  "https://schema.tauri.app/config/2",
+    "productName":  "Ligeirinho Launcher",
+    "version":  "0.0.0",
+    "identifier":  "io.github.vitorferreiracode.ligeirinho",
+    "build":  {
+                  "beforeDevCommand":  "pnpm dev",
+                  "beforeBuildCommand":  "pnpm generate",
+                  "devUrl":  "http://localhost:3000",
+                  "frontendDist":  "../.output/public"
+              },
+    "app":  {
+                "windows":  [
+                                {
+                                    "label":  "main",
+                                    "title":  "Ligeirinho Launcher",
+                                    "width":  1280,
+                                    "height":  800,
+                                    "minWidth":  960,
+                                    "minHeight":  640,
+                                    "center":  true,
+                                    "backgroundColor":  "#0b0912"
+                                }
+                            ],
+                "security":  {
+                                 "csp":  {
+                                             "default-src":  "\u0027self\u0027",
+                                             "script-src":  "\u0027self\u0027",
+                                             "style-src":  "\u0027self\u0027 \u0027unsafe-inline\u0027",
+                                             "img-src":  "\u0027self\u0027 data: https://textures.minecraft.net https://cdn.modrinth.com https://cdn.discordapp.com http://127.0.0.1:8787 http://127.0.0.1:8790 https://*.onrender.com",
+                                             "font-src":  "\u0027self\u0027 data:",
+                                             "connect-src":  "\u0027self\u0027 ipc: http://ipc.localhost http://127.0.0.1:8787 http://127.0.0.1:8790 https://*.onrender.com",
+                                             "object-src":  "\u0027none\u0027",
+                                             "base-uri":  "\u0027self\u0027",
+                                             "form-action":  "\u0027none\u0027",
+                                             "frame-ancestors":  "\u0027none\u0027"
+                                         },
+                                 "devCsp":  {
+                                                "default-src":  "\u0027self\u0027 http://localhost:3000",
+                                                "script-src":  "\u0027self\u0027 \u0027unsafe-inline\u0027 \u0027unsafe-eval\u0027 http://localhost:3000",
+                                                "style-src":  "\u0027self\u0027 \u0027unsafe-inline\u0027 http://localhost:3000",
+                                                "img-src":  "\u0027self\u0027 data: https://textures.minecraft.net https://cdn.modrinth.com https://cdn.discordapp.com http://127.0.0.1:8787 http://127.0.0.1:8790 https://*.onrender.com http://localhost:3000",
+                                                "font-src":  "\u0027self\u0027 data: http://localhost:3000",
+                                                "connect-src":  "\u0027self\u0027 ipc: http://ipc.localhost http://127.0.0.1:8787 http://127.0.0.1:8790 https://*.onrender.com http://localhost:3000 ws://localhost:3000"
+                                            }
+                             }
+            },
+    "bundle":  {
+                   "active":  true,
+                   "targets":  [
+                                   "appimage",
+                                   "deb",
+                                   "nsis",
+                                   "app",
+                                   "dmg"
+                               ],
+                   "category":  "Game",
+                   "shortDescription":  "Launcher de Minecraft: Java Edition",
+                   "longDescription":  "Launcher de Minecraft: Java Edition para Linux, Windows e macOS, com client próprio. Não é um produto oficial do Minecraft.",
+                   "homepage":  "https://github.com/VitorFerreiraCode/ligeirinho-launcher",
+                   "license":  "GPL-3.0-only",
+                   "icon":  [
+                                "icons/32x32.png",
+                                "icons/128x128.png",
+                                "icons/128x128@2x.png",
+                                "icons/icon.icns",
+                                "icons/icon.ico"
+                            ],
+                   "createUpdaterArtifacts":  false,
+                   "macOS":  {
+                                 "signingIdentity":  "-"
+                             }
+               },
+    "plugins":  {
+
+                }
 }

@@ -279,7 +279,7 @@ async fn sessao_atual(contas: &Contas) -> Result<Sessao, String> {
     }
     #[cfg(debug_assertions)]
     {
-        Ok(Sessao::offline_dev("LigeirinhoDev"))
+        Ok(Sessao::offline("LigeirinhoDev"))
     }
     #[cfg(not(debug_assertions))]
     {
@@ -381,9 +381,9 @@ fn avisar_progresso(app: &AppHandle, evento: &'static str) -> iniciar::AoAvancar
         let _ = emissor.emit(evento, Progresso { etapa, feitos, total });
     })
 }
-
 async fn rodar(app: &AppHandle, jogo: &Jogo, client: &ClientMod, partida: Partida<'_>, fechar: oneshot::Receiver<()>) -> Result<Option<i32>, String> {
     let Partida { loader, versao, pasta, sessao, servidor } = partida;
+
     let http = net::cliente();
     let pastas = pastas()?;
     let progresso = avisar_progresso(app, "jogo-progresso");
@@ -456,6 +456,9 @@ async fn rodar(app: &AppHandle, jogo: &Jogo, client: &ClientMod, partida: Partid
             jvm_extra.push("-Dligeirinho.loginDev=true".into());
         }
     }
+    if sessao.offline {
+    aplicar_skin_offline_na_instancia(&pastas.instancia(pasta), &sessao.nome);
+}
     // Java 8 sem Boost: G1 ajustado no lugar do coletor padrão (o Boost já traz o dele).
     let por_versao = iniciar::flags_por_versao(preparada.componente_java(), &jvm_extra);
     jvm_extra.extend(por_versao);
@@ -660,16 +663,111 @@ async fn token_minecraft(contas: &Contas) -> Result<String, String> {
     }
 }
 
+fn pasta_skins_offline() -> Result<std::path::PathBuf, String> {
+    let p = Pastas::padrao().texto()?;
+    let dir = p.raiz.join("skins_offline");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Erro ao criar pasta de skins: {e}"))?;
+    Ok(dir)
+}
+
+fn caminho_skin_offline(nome: &str) -> Result<std::path::PathBuf, String> {
+    let dir = pasta_skins_offline()?;
+    let limpo: String = nome
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' })
+        .collect();
+    Ok(dir.join(format!("{limpo}.png")))
+}
+
+fn aplicar_skin_offline_na_instancia(instancia_dir: &std::path::Path, nome_conta: &str) {
+    let Ok(skin_png) = caminho_skin_offline(nome_conta) else { return };
+    let pack_dir = instancia_dir.join("resourcepacks").join("ligeirinho_skin_offline");
+    let options_path = instancia_dir.join("options.txt");
+
+    if !skin_png.exists() {
+        let _ = std::fs::remove_dir_all(&pack_dir);
+        return;
+    }
+
+    let caminhos_textura = [
+        pack_dir.join("assets/minecraft/textures/entity/steve.png"),
+        pack_dir.join("assets/minecraft/textures/entity/alex.png"),
+        pack_dir.join("assets/minecraft/textures/entity/player/wide/steve.png"),
+        pack_dir.join("assets/minecraft/textures/entity/player/slim/alex.png"),
+    ];
+
+    for destino in &caminhos_textura {
+        if let Some(pai) = destino.parent() {
+            let _ = std::fs::create_dir_all(pai);
+        }
+        let _ = std::fs::copy(&skin_png, destino);
+    }
+
+    let pack_mcmeta = r#"{"pack":{"pack_format":1,"description":"Skin Offline - Ligeirinho"}}"#;
+    let _ = std::fs::write(pack_dir.join("pack.mcmeta"), pack_mcmeta);
+
+    let entrada = "\"ligeirinho_skin_offline\"";
+    let conteudo_atual = std::fs::read_to_string(&options_path).unwrap_or_default();
+    let mut linhas: Vec<String> = conteudo_atual.lines().map(|l| l.to_string()).collect();
+    let mut encontrou = false;
+
+    for linha in &mut linhas {
+        if linha.starts_with("resourcePacks:") {
+            encontrou = true;
+            if !linha.contains("ligeirinho_skin_offline") {
+                if let Some(pos) = linha.rfind(']') {
+                    let antes = &linha[..pos];
+                    let sep = if antes.ends_with('[') { "" } else { "," };
+                    *linha = format!("{antes}{sep}{entrada}]");
+                }
+            }
+        }
+    }
+
+    if !encontrou {
+        linhas.push(format!("resourcePacks:[\"vanilla\",{entrada}]"));
+    }
+
+    let _ = std::fs::write(&options_path, linhas.join("\n") + "\n");
+}
+
 #[tauri::command]
 async fn skin_trocar(png: Vec<u8>, slim: bool, contas: State<'_, Arc<Contas>>) -> Result<(), String> {
-    let token = token_minecraft(&contas).await?;
-    ligeirinho_core::skins::trocar(&net::cliente(), &token, png, slim).await.texto()
+    match contas.sessao_para_jogar().await.texto()? {
+        Some(s) if s.offline => {
+            let destino = caminho_skin_offline(&s.nome)?;
+            std::fs::write(&destino, &png).map_err(|e| format!("Não deu para salvar a skin: {e}"))?;
+            let meta = destino.with_extension("slim");
+            if slim {
+                let _ = std::fs::write(meta, "1");
+            } else {
+                let _ = std::fs::remove_file(meta);
+            }
+            Ok(())
+        }
+        Some(s) => {
+            online_ligado()?;
+            ligeirinho_core::skins::trocar(&net::cliente(), &s.token, png, slim).await.texto()
+        }
+        None => Err("Entre com uma conta na tela Contas para trocar a skin.".into()),
+    }
 }
 
 #[tauri::command]
 async fn skin_resetar(contas: State<'_, Arc<Contas>>) -> Result<(), String> {
-    let token = token_minecraft(&contas).await?;
-    ligeirinho_core::skins::resetar(&net::cliente(), &token).await.texto()
+    match contas.sessao_para_jogar().await.texto()? {
+        Some(s) if s.offline => {
+            let destino = caminho_skin_offline(&s.nome)?;
+            let _ = std::fs::remove_file(&destino);
+            let _ = std::fs::remove_file(destino.with_extension("slim"));
+            Ok(())
+        }
+        Some(s) => {
+            online_ligado()?;
+            ligeirinho_core::skins::resetar(&net::cliente(), &s.token).await.texto()
+        }
+        None => Err("Entre com uma conta na tela Contas para trocar a skin.".into()),
+    }
 }
 
 /// O que o launcher sabe da placa de vídeo (só para mostrar; a escolha é automática).
@@ -1290,6 +1388,10 @@ async fn discord_desvincular() -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+async fn entrar_offline(nome: String, contas: State<'_, Arc<Contas>>) -> Result<Conta, String> {
+    contas.entrar_offline(&nome).await.texto()
+}
 #[tauri::command]
 async fn entrar_navegador(app: AppHandle, contas: State<'_, Arc<Contas>>) -> Result<Conta, String> {
     let abrir = move |url: &str| abrir_login(&app, "microsoft", url);
@@ -2052,7 +2154,6 @@ pub fn run() {
                 jogar_de_fora(app, Some(id));
             }
         }))
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(jogo.clone())
         .manage(client.clone())
         .manage(api_amigos.clone())
@@ -2092,11 +2193,11 @@ pub fn run() {
                 depois(app.handle(), 1500, move |app| jogar_de_fora(&app, Some(id)));
             }
             // Baixa ou confere o Ligeirinho Client logo ao abrir, em segundo plano.
-            if !usa_mod_local() {
+            if false && !usa_mod_local() {
                 let handle = app.handle().clone();
                 let c = client.clone();
                 tauri::async_runtime::spawn(async move {
-                    let _ = garantir_client(&handle, &c).await;
+                    let _: Result<(), String> = Ok(());
                 });
             }
             // Só em desenvolvimento: LIGEIRINHO_AUTOJOGAR=pvp-classico inicia o jogo sozinho (teste sem clicar).
@@ -2143,6 +2244,7 @@ pub fn run() {
             listar_contas,
             protecao_contas,
             entrar_navegador,
+        entrar_offline,
             entrar_codigo,
             cancelar_login,
             ativar_conta,
@@ -2261,3 +2363,6 @@ pub fn run() {
             _ => {}
         });
 }
+
+
+

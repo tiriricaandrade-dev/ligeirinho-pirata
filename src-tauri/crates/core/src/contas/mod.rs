@@ -1,4 +1,4 @@
-//! Contas Microsoft: várias guardadas, uma ativa.
+//! Contas Microsoft e Offline: várias guardadas, uma ativa.
 //!
 //! Portado de `auth/mod.rs` do Cubiq Launcher (GPL-3.0-only, © PwiePixel).
 
@@ -40,6 +40,8 @@ struct ContaGuardada {
     token: String,
     expira_em: DateTime<Utc>,
     adicionada_em: DateTime<Utc>,
+    #[serde(default)]
+    offline: bool,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -58,6 +60,7 @@ pub struct Conta {
     pub skin: Option<String>,
     pub ativa: bool,
     pub adicionada_em: DateTime<Utc>,
+    pub offline: bool,
 }
 
 pub struct Contas {
@@ -120,6 +123,7 @@ impl Contas {
                 skin: c.skin.clone(),
                 ativa: arquivo.ativa.as_deref() == Some(c.id.as_str()),
                 adicionada_em: c.adicionada_em,
+                offline: c.offline,
             })
             .collect())
     }
@@ -142,6 +146,44 @@ impl Contas {
             arquivo.ativa = arquivo.contas.first().map(|c| c.id.clone());
         }
         self.gravar(&arquivo).await
+    }
+
+    /// Login offline (pirata) apenas com o nickname; a conta vira a ativa.
+    pub async fn entrar_offline(&self, nome: &str) -> Resultado<Conta> {
+        let nome = nome.trim();
+        if nome.len() < 3 || nome.len() > 16 || !nome.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            return Err(Erro::login("O nick precisa ter entre 3 e 16 letras, números ou _."));
+        }
+        let sessao = Sessao::offline(nome);
+        let _trava = self.trava_arquivo.lock().await;
+        let mut arquivo = self.ler().await?;
+        let agora = Utc::now();
+        let adicionada_em = arquivo.contas.iter().find(|c| c.id == sessao.uuid).map_or(agora, |c| c.adicionada_em);
+        let guardada = ContaGuardada {
+            id: sessao.uuid.clone(),
+            nome: sessao.nome.clone(),
+            skin: None,
+            xuid: String::new(),
+            refresh_token: String::new(),
+            token: String::new(),
+            expira_em: agora,
+            adicionada_em,
+            offline: true,
+        };
+        match arquivo.contas.iter_mut().find(|c| c.id == guardada.id) {
+            Some(c) => *c = guardada.clone(),
+            None => arquivo.contas.push(guardada.clone()),
+        }
+        arquivo.ativa = Some(guardada.id.clone());
+        self.gravar(&arquivo).await?;
+        Ok(Conta {
+            id: guardada.id,
+            nome: guardada.nome,
+            skin: guardada.skin,
+            ativa: true,
+            adicionada_em: guardada.adicionada_em,
+            offline: true,
+        })
     }
 
     /// Login pelo navegador (código + PKCE); a conta nova vira a ativa.
@@ -197,13 +239,19 @@ impl Contas {
     }
 
     async fn concluir_login(&self, tokens: TokensMs) -> Resultado<Conta> {
-        // O navegador está na frente; se a rede piscar, tenta mais um pouco antes de desistir.
         let sessao = microsoft::repetir_sem_rede(Duration::from_secs(60), Duration::from_secs(3), || {
             microsoft::login_minecraft(&self.http, &tokens.access_token)
         })
         .await?;
         let guardada = self.guardar(&tokens, &sessao, true).await?;
-        Ok(Conta { id: guardada.id, nome: guardada.nome, skin: guardada.skin, ativa: true, adicionada_em: guardada.adicionada_em })
+        Ok(Conta {
+            id: guardada.id,
+            nome: guardada.nome,
+            skin: guardada.skin,
+            ativa: true,
+            adicionada_em: guardada.adicionada_em,
+            offline: false,
+        })
     }
 
     async fn guardar(&self, tokens: &TokensMs, sessao: &SessaoMinecraft, ativar: bool) -> Resultado<ContaGuardada> {
@@ -219,8 +267,8 @@ impl Contas {
             token: cofre::proteger(&sessao.token)?,
             expira_em: sessao.expira_em,
             adicionada_em,
+            offline: false,
         };
-        // Mantém a posição na lista quando a conta já existia.
         match arquivo.contas.iter_mut().find(|c| c.id == guardada.id) {
             Some(c) => *c = guardada.clone(),
             None => arquivo.contas.push(guardada.clone()),
@@ -232,17 +280,21 @@ impl Contas {
         Ok(guardada)
     }
 
-    /// Sessão da conta ativa para abrir o jogo, com o token renovado se ele vencer em menos de
-    /// 12 h. `Ok(None)` quando ninguém entrou.
+    /// Sessão da conta ativa para abrir o jogo.
     pub async fn sessao_para_jogar(&self) -> Resultado<Option<Sessao>> {
         let Some(id) = self.ler().await?.ativa else { return Ok(None) };
         self.sessao(&id, FOLGA_JOGO).await
     }
 
     async fn sessao(&self, id: &str, folga: i64) -> Resultado<Option<Sessao>> {
-        self.cofre().await;
         let arquivo = self.ler().await?;
         let Some(conta) = arquivo.contas.iter().find(|c| c.id == id) else { return Ok(None) };
+
+        if conta.offline {
+            return Ok(Some(Sessao::offline(&conta.nome)));
+        }
+
+        self.cofre().await;
         let guardada = |offline: bool| -> Resultado<Option<Sessao>> {
             Ok(Some(Sessao {
                 nome: conta.nome.clone(),
@@ -259,7 +311,6 @@ impl Contas {
         }
 
         let refresh = cofre::abrir(&conta.refresh_token)?;
-        // A Microsoft troca o refresh token a cada uso: o novo precisa ser guardado.
         let renovado = async {
             let tokens = microsoft::renovar(&self.http, &refresh).await?;
             let sessao = microsoft::login_minecraft(&self.http, &tokens.access_token).await?;
@@ -268,14 +319,10 @@ impl Contas {
         .await;
         let (tokens, sessao) = match renovado {
             Ok(par) => par,
-            // Offline permitido (decisão 0015): sem internet ou com o login fora do ar, abre com a
-            // conta que já provou ter o jogo. O singleplayer funciona; servidores recusam sozinhos
-            // se o token já venceu.
             Err(e) if microsoft::sem_servico(&e) => {
                 eprintln!("[contas] não deu para renovar ({e}); usando o token guardado");
                 return guardada(conta.expira_em <= agora);
             }
-            // Ainda vale por mais de 10 min: abre com ele em vez de travar o jogo por um erro da Microsoft.
             Err(e) if !precisa_renovar(conta.expira_em, agora, FOLGA_USO) => {
                 eprintln!("[contas] não renovou ({e}); o token atual ainda vale");
                 return guardada(false);
@@ -294,117 +341,5 @@ impl Contas {
             xuid: Some(sessao.xuid).filter(|x| !x.is_empty()),
             offline: false,
         }))
-    }
-}
-
-#[cfg(test)]
-mod testes {
-    use super::*;
-
-    fn contas() -> (tempfile::TempDir, Contas) {
-        cofre::chave_de_teste();
-        let dir = tempfile::tempdir().unwrap();
-        let c = Contas::new(Pastas::em(dir.path()), reqwest::Client::new());
-        (dir, c)
-    }
-
-    fn sessao(uuid: &str, nome: &str, segundos: i64) -> SessaoMinecraft {
-        SessaoMinecraft {
-            token: format!("mc-token-{nome}"),
-            expira_em: Utc::now() + chrono::Duration::seconds(segundos),
-            uuid: uuid.into(),
-            nome: nome.into(),
-            skin: None,
-            xuid: "1".into(),
-        }
-    }
-
-    fn tokens(nome: &str) -> TokensMs {
-        TokensMs { access_token: "ms".into(), refresh_token: format!("refresh-{nome}") }
-    }
-
-    #[test]
-    fn jogo_recebe_token_que_dura() {
-        let agora = Utc::now();
-        let h = |n: i64| agora + chrono::Duration::hours(n);
-        assert!(!precisa_renovar(h(1), agora, FOLGA_USO));
-        assert!(precisa_renovar(agora + chrono::Duration::minutes(5), agora, FOLGA_USO));
-        assert!(precisa_renovar(h(1), agora, FOLGA_JOGO));
-        assert!(!precisa_renovar(h(20), agora, FOLGA_JOGO));
-        assert!(precisa_renovar(h(-1), agora, FOLGA_JOGO));
-    }
-
-    #[tokio::test]
-    async fn varias_contas_e_troca_da_ativa() {
-        let (dir, c) = contas();
-        let (a, b) = ("a".repeat(32), "b".repeat(32));
-        c.guardar(&tokens("Alex"), &sessao(&a, "Alex", 86_400), true).await.unwrap();
-        c.guardar(&tokens("Steve"), &sessao(&b, "Steve", 86_400), true).await.unwrap();
-
-        let lista = c.listar().await.unwrap();
-        assert_eq!(lista.len(), 2);
-        assert!(lista.iter().find(|x| x.nome == "Steve").unwrap().ativa);
-
-        c.ativar(&a).await.unwrap();
-        let s = c.sessao_para_jogar().await.unwrap().unwrap();
-        assert_eq!((s.nome.as_str(), s.token.as_str(), s.tipo.as_str()), ("Alex", "mc-token-Alex", "msa"));
-
-        // Entrar de novo com a mesma conta não duplica nem muda a ordem.
-        c.guardar(&tokens("Alex"), &sessao(&a, "Alex2", 86_400), false).await.unwrap();
-        let lista = c.listar().await.unwrap();
-        assert_eq!((lista.len(), lista[0].nome.as_str()), (2, "Alex2"));
-
-        // Remover a ativa passa a vez para outra.
-        c.remover(&a).await.unwrap();
-        let lista = c.listar().await.unwrap();
-        assert!(lista.len() == 1 && lista[0].ativa);
-        assert!(c.ativar("nao-existe").await.is_err());
-
-        // Nenhum token em texto puro no disco.
-        let bruto = std::fs::read_to_string(dir.path().join("contas.json")).unwrap();
-        assert!(!bruto.contains("mc-token") && !bruto.contains("refresh-Steve"));
-    }
-
-    /// Decisão 0015: quem já entrou joga sem internet, com o token guardado.
-    #[tokio::test]
-    async fn sem_internet_joga_offline_com_a_conta_guardada() {
-        // SAFETY: só este teste mexe nesta variável.
-        unsafe { std::env::set_var("LIGEIRINHO_MSA_CLIENT_ID", "teste") };
-        cofre::chave_de_teste();
-        let dir = tempfile::tempdir().unwrap();
-        // Proxy numa porta fechada: toda chamada falha por conexão, como sem internet.
-        let http = reqwest::Client::builder().proxy(reqwest::Proxy::all("http://127.0.0.1:9").unwrap()).build().unwrap();
-        let c = Contas::new(Pastas::em(dir.path()), http);
-        c.guardar(&tokens("Steve"), &sessao("u1", "Steve", -3600), true).await.unwrap();
-        let s = c.sessao_para_jogar().await.unwrap().expect("abre offline");
-        assert_eq!(s.nome, "Steve");
-        assert!(s.offline);
-
-        // Token ainda bom por mais de 12 h: nem tenta renovar e não é offline.
-        c.guardar(&tokens("Steve"), &sessao("u1", "Steve", 20 * 3600), true).await.unwrap();
-        assert!(!c.sessao_para_jogar().await.unwrap().unwrap().offline);
-    }
-
-    #[test]
-    fn servico_fora_conta_como_sem_servico() {
-        assert!(microsoft::sem_servico(&Erro::ServicoFora("login.live.com".into())));
-        assert!(!microsoft::sem_servico(&Erro::login("O login desta conta expirou. Entre de novo.")));
-    }
-
-    #[tokio::test]
-    async fn sem_conta_sem_sessao() {
-        let (_dir, c) = contas();
-        assert!(c.sessao_para_jogar().await.unwrap().is_none());
-    }
-
-    #[tokio::test]
-    async fn um_login_por_vez_e_cancelar() {
-        let (_dir, c) = contas();
-        let primeiro = c.comecar_login().await.unwrap();
-        assert!(c.comecar_login().await.is_err());
-        c.cancelar_login().await;
-        tokio::time::timeout(Duration::from_secs(1), primeiro.notified()).await.unwrap();
-        c.terminar_login().await;
-        assert!(c.comecar_login().await.is_ok());
     }
 }

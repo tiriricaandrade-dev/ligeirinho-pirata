@@ -1,6 +1,6 @@
 // Ligeirinho Launcher — GPL-3.0-only
 // Sem console extra no Windows em release.
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![windows_subsystem = "windows"]
 
 fn main() {
     ligeirinho_launcher_lib::run()
